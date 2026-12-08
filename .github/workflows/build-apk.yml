@@ -27,15 +27,124 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
+            const mustReplace = (src, from, to, label) => {
+              if (!src.includes(from)) throw new Error("Missing anchor in " + label);
+              return src.replace(from, to);
+            };
+
             let html = fs.readFileSync("index.html", "utf8");
             if (!html.includes("name=\"referrer\"")) {
               html = html.replace("<head>", "<head>\n    <meta name=\"referrer\" content=\"strict-origin-when-cross-origin\" />");
               fs.writeFileSync("index.html", html);
             }
+
+            let css = fs.readFileSync("src/index.css", "utf8");
+            if (!css.includes("baysic-perf-row")) {
+              css += "\n.baysic-perf-row { content-visibility: auto; contain-intrinsic-size: 0 72px; }\n.baysic-perf-card { content-visibility: auto; contain-intrinsic-size: 0 144px; }\n";
+              fs.writeFileSync("src/index.css", css);
+            }
+
             let ae = fs.readFileSync("src/services/audioEngine.ts", "utf8");
-            ae = ae.replace("iframe.setAttribute(\x27playsinline\x27, \x271\x27);", "iframe.setAttribute(\x27playsinline\x27, \x271\x27); iframe.setAttribute(\x27referrerpolicy\x27, \x27strict-origin-when-cross-origin\x27);");
-            ae = ae.replace("if (!host || !window.YT?.Player) {\n          resolve();", "if (!host || !window.YT?.Player) {\n          this.ytLoadingPromise = null;\n          resolve();");
+            ae = mustReplace(
+              ae,
+              "iframe.setAttribute(\x27playsinline\x27, \x271\x27);",
+              "iframe.setAttribute(\x27playsinline\x27, \x271\x27); iframe.setAttribute(\x27referrerpolicy\x27, \x27strict-origin-when-cross-origin\x27);",
+              "ae-iframe"
+            );
+            ae = mustReplace(
+              ae,
+              "if (!host || !window.YT?.Player) {\n          resolve();",
+              "if (!host || !window.YT?.Player) {\n          this.ytLoadingPromise = null;\n          resolve();",
+              "ae-ytLoading"
+            );
+            ae = mustReplace(
+              ae,
+              "  constructor() {\n    this.bindVisibilitySync();\n  }",
+              "  constructor() {\n    this.bindVisibilitySync();\n    if (typeof window !== \x27undefined\x27) {\n      window.setTimeout(() => {\n        void this.ensureYouTubePlayer();\n      }, 700);\n    }\n  }",
+              "ae-prewarm"
+            );
+            ae = mustReplace(
+              ae,
+              "  private async playViaYouTube(song: Song, startAtSeconds: number, seq: number) {\n    this.usingDirectAudio = false;\n    await this.ensureYouTubePlayer();\n    const candidates = await resolveYouTubeCandidates(song);",
+              "  private async playViaYouTube(song: Song, startAtSeconds: number, seq: number, preResolved?: Promise<YouTubeCandidate[]>) {\n    this.usingDirectAudio = false;\n    await this.ensureYouTubePlayer();\n    const candidates = preResolved ? await preResolved : await resolveYouTubeCandidates(song);",
+              "ae-playViaYT"
+            );
+            ae = mustReplace(
+              ae,
+              "    // 2. Try verified native direct <audio> stream (Kugou / Bilibili Hi-Res / SoundCloud) — plays 100% natively in background on Mobile/Tablet/Lock-Screen!\n    const direct = await resolveDirectAudioStream(song);",
+              "    const ytPrep = Promise.all([this.ensureYouTubePlayer(), resolveYouTubeCandidates(song)]).then(([, list]) => list);\n\n    // 2. Try verified native direct <audio> stream (Kugou / SoundCloud) in parallel with YouTube pre-resolution\n    const direct = await resolveDirectAudioStream(song);",
+              "ae-parallelPlay"
+            );
+            ae = mustReplace(
+              ae,
+              "      try {\n        await audio.play();\n        if (seq !== this.playRequestSeq) return;\n        this.startLoops();\n        return;\n      } catch {",
+              "      try {\n        const started = await Promise.race([\n          audio.play().then(() => true),\n          new Promise<boolean>((r) => window.setTimeout(() => r(false), 1800)),\n        ]);\n        if (!started) throw new Error(\x27audio play timeout\x27);\n        if (seq !== this.playRequestSeq) return;\n        this.startLoops();\n        return;\n      } catch {",
+              "ae-playTimeout"
+            );
+            ae = mustReplace(
+              ae,
+              "    await this.playViaYouTube(song, startAtSeconds, seq);",
+              "    await this.playViaYouTube(song, startAtSeconds, seq, ytPrep);",
+              "ae-passYtPrep"
+            );
+            ae = mustReplace(
+              ae,
+              "  private stopLoops() {\n    if (this.rafId !== null) {\n      cancelAnimationFrame(this.rafId);\n      this.rafId = null;\n    }",
+              "  private stopLoops() {\n    if (this.rafId !== null) {\n      window.clearInterval(this.rafId);\n      this.rafId = null;\n    }",
+              "ae-stopLoops"
+            );
+            ae = mustReplace(
+              ae,
+              "  private startLoops() {\n    this.stopLoops();\n    let mediaTick = 0;\n    const tick = () => {\n      if (!this.isPlaying || !this.currentSong) return;\n      const t = this.getCurrentTime();\n      this.onTimeUpdate?.(t);\n      mediaTick++;\n      if (mediaTick % 30 === 0) {\n        this.syncMediaPosition(t);\n      }\n      this.rafId = requestAnimationFrame(tick);\n    };\n    this.rafId = requestAnimationFrame(tick);",
+              "  private startLoops() {\n    this.stopLoops();\n    let mediaTick = 0;\n    const tick = () => {\n      if (!this.isPlaying || !this.currentSong) return;\n      const t = this.getCurrentTime();\n      this.onTimeUpdate?.(t);\n      mediaTick++;\n      if (mediaTick % 6 === 0) {\n        this.syncMediaPosition(t);\n      }\n    };\n    tick();\n    this.rafId = window.setInterval(tick, 200);",
+              "ae-startLoops"
+            );
             fs.writeFileSync("src/services/audioEngine.ts", ae);
+
+            let app = fs.readFileSync("src/App.tsx", "utf8");
+            app = mustReplace(
+              app,
+              "export default function App() {",
+              "const MemoMain = React.memo(\n  ({ render }: { cacheKey: string; render: () => React.ReactNode }) => <>{render()}</>,\n  (prev, next) => prev.cacheKey === next.cacheKey\n);\n\nexport default function App() {",
+              "app-memoMain"
+            );
+            app = mustReplace(
+              app,
+              "  const navStateRef = useRef({\n    stage,\n    fullPlayerOpen,\n    sidebarOpen,\n    navIndex,\n  });\n  navStateRef.current = { stage, fullPlayerOpen, sidebarOpen, navIndex };",
+              "  const navStateRef = useRef({\n    stage,\n    fullPlayerOpen,\n    sidebarOpen,\n    navIndex,\n    searchQuery,\n    activeCategory,\n  });\n  navStateRef.current = { stage, fullPlayerOpen, sidebarOpen, navIndex, searchQuery, activeCategory };\n\n  useEffect(() => {\n    (window as unknown as { __baysicHandleBack?: () => boolean }).__baysicHandleBack = () => {\n      const cur = navStateRef.current;\n      if (cur.stage !== \x27app\x27) return false;\n      if (cur.fullPlayerOpen) {\n        setFullPlayerOpen(false);\n        return true;\n      }\n      if (cur.sidebarOpen) {\n        setSidebarOpen(false);\n        return true;\n      }\n      if (cur.navIndex > 0) {\n        setNavIndex((i) => Math.max(0, i - 1));\n        window.scrollTo({ top: 0, behavior: \x27smooth\x27 });\n        return true;\n      }\n      if (cur.searchQuery.trim().length > 0) {\n        setSearchQuery(\x27\x27);\n        return true;\n      }\n      if (cur.activeCategory !== \x27SEMUA\x27) {\n        setActiveCategory(\x27SEMUA\x27);\n        return true;\n      }\n      return false;\n    };\n    return () => {\n      delete (window as unknown as { __baysicHandleBack?: () => boolean }).__baysicHandleBack;\n    };\n  }, []);",
+              "app-back"
+            );
+            app = mustReplace(
+              app,
+              "              className={`flex items-center gap-3 sm:gap-4 px-3.5 sm:px-5 py-3 transition-colors ${",
+              "              className={`baysic-perf-row flex items-center gap-3 sm:gap-4 px-3.5 sm:px-5 py-3 transition-colors ${",
+              "app-perfRow"
+            );
+            app = mustReplace(
+              app,
+              "                        className={`p-2.5 rounded-2xl ${tokens.surfaceBg} border ${tokens.borderSubtle} ${tokens.surfaceHover} flex flex-col items-center text-center transition-transform hover:-translate-y-0.5`}",
+              "                        className={`baysic-perf-card p-2.5 rounded-2xl ${tokens.surfaceBg} border ${tokens.borderSubtle} ${tokens.surfaceHover} flex flex-col items-center text-center transition-transform hover:-translate-y-0.5`}",
+              "app-perfCard"
+            );
+            app = mustReplace(
+              app,
+              "      {/* Main Content Area */}\n      <main className=\"flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-8\">",
+              "      {/* Main Content Area */}\n      <MemoMain\n        cacheKey={`${navIndex}:${currentView.type}:${\x27artistId\x27 in currentView ? currentView.artistId : \x27\x27}:${\x27albumTitle\x27 in currentView ? currentView.albumTitle : \x27\x27}:${activeCategory}:${searchQuery}:${theme}:${currentSong?.id || \x27\x27}:${isPlaying ? 1 : 0}:${favoriteIds.join(\x27,\x27)}:${recentIds.join(\x27,\x27)}:${user.email}`}\n        render={() => (\n      <main className=\"flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-6 space-y-8\">",
+              "app-mainOpen"
+            );
+            app = mustReplace(
+              app,
+              "      </main>\n\n      {/* Persistent Bottom-Right Floating Thematic Navigation Arrows above PlayerBar */}",
+              "      </main>\n        )}\n      />\n\n      {/* Persistent Bottom-Right Floating Thematic Navigation Arrows above PlayerBar */}",
+              "app-mainClose"
+            );
+            app = mustReplace(
+              app,
+              "        <div className=\"p-1.5 rounded-full bg-black/35 backdrop-blur-md border border-white/10 shadow-xl\">",
+              "        <div className=\"p-1.5 rounded-full bg-black/65 md:bg-black/35 md:backdrop-blur-md border border-white/10 shadow-xl\">",
+              "app-blur"
+            );
+            fs.writeFileSync("src/App.tsx", app);
           '
           npm install --legacy-peer-deps
           npm run build
@@ -162,10 +271,12 @@ jobs:
             fs.writeFileSync(javaDir + "/MainActivity.java", [
               "package com.baysicmusic.app;",
               "import android.content.Intent;",
+              "import android.os.Bundle;",
               "import android.view.View;",
               "import android.webkit.CookieManager;",
               "import android.webkit.WebSettings;",
               "import android.webkit.WebView;",
+              "import androidx.activity.OnBackPressedCallback;",
               "import androidx.core.content.ContextCompat;",
               "import com.getcapacitor.BridgeActivity;",
               "public class MainActivity extends BridgeActivity {",
@@ -178,6 +289,26 @@ jobs:
               "    }",
               "  }",
               "  @Override",
+              "  protected void onCreate(Bundle savedInstanceState) {",
+              "    super.onCreate(savedInstanceState);",
+              "    getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {",
+              "      @Override",
+              "      public void handleOnBackPressed() {",
+              "        if (bridge != null && bridge.getWebView() != null) {",
+              "          bridge.getWebView().evaluateJavascript(",
+              "            \"(function(){return typeof window.__baysicHandleBack===\x27function\x27?window.__baysicHandleBack():false;})()\",",
+              "            value -> {",
+              "              if (\"true\".equals(value)) return;",
+              "              moveTaskToBack(true);",
+              "            }",
+              "          );",
+              "        } else {",
+              "          moveTaskToBack(true);",
+              "        }",
+              "      }",
+              "    });",
+              "  }",
+              "  @Override",
               "  public void onStart() {",
               "    super.onStart();",
               "    try {",
@@ -185,6 +316,7 @@ jobs:
               "    } catch (Exception ignored) {}",
               "    if (this.bridge != null && this.bridge.getWebView() != null) {",
               "      WebView wv = this.bridge.getWebView();",
+              "      wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);",
               "      WebSettings s = wv.getSettings();",
               "      s.setMediaPlaybackRequiresUserGesture(false);",
               "      s.setJavaScriptEnabled(true);",
