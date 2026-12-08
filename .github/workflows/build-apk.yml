@@ -46,19 +46,143 @@ jobs:
             const fs = require("fs");
             const mp = "android/app/src/main/AndroidManifest.xml";
             let m = fs.readFileSync(mp, "utf8");
-            if (!m.includes("usesCleartextTraffic")) m = m.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            if (!m.includes("usesCleartextTraffic")) {
+              m = m.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            }
+            if (!m.includes("BackgroundAudioService")) {
+              m = m.replace("</application>", "    <service android:name=\".BackgroundAudioService\" android:enabled=\"true\" android:exported=\"false\" android:foregroundServiceType=\"mediaPlayback\" />\n    </application>");
+            }
+            for (const p of [
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.WAKE_LOCK",
+              "android.permission.POST_NOTIFICATIONS"
+            ]) {
+              if (!m.includes(p)) {
+                m = m.replace("</manifest>", "    <uses-permission android:name=\"" + p + "\" />\n</manifest>");
+              }
+            }
             fs.writeFileSync(mp, m);
-            const jp = "android/app/src/main/java/com/baysicmusic/app/MainActivity.java";
-            fs.writeFileSync(jp, [
+
+            fs.mkdirSync("android/app/src/main/res/layout", { recursive: true });
+            fs.writeFileSync("android/app/src/main/res/layout/bridge_layout_main.xml", [
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+              "<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"",
+              "    android:layout_width=\"match_parent\"",
+              "    android:layout_height=\"match_parent\">",
+              "    <com.baysicmusic.app.BackgroundWebView",
+              "        android:id=\"@+id/webview\"",
+              "        android:layout_width=\"fill_parent\"",
+              "        android:layout_height=\"fill_parent\" />",
+              "</androidx.coordinatorlayout.widget.CoordinatorLayout>"
+            ].join("\n"));
+
+            const javaDir = "android/app/src/main/java/com/baysicmusic/app";
+            fs.writeFileSync(javaDir + "/BackgroundWebView.java", [
               "package com.baysicmusic.app;",
+              "import android.content.Context;",
+              "import android.util.AttributeSet;",
+              "import android.view.View;",
+              "import com.getcapacitor.CapacitorWebView;",
+              "public class BackgroundWebView extends CapacitorWebView {",
+              "  public BackgroundWebView(Context context, AttributeSet attrs) {",
+              "    super(context, attrs);",
+              "  }",
+              "  @Override",
+              "  protected void onWindowVisibilityChanged(int visibility) {",
+              "    super.onWindowVisibilityChanged(View.VISIBLE);",
+              "  }",
+              "}"
+            ].join("\n"));
+
+            fs.writeFileSync(javaDir + "/BackgroundAudioService.java", [
+              "package com.baysicmusic.app;",
+              "import android.app.Notification;",
+              "import android.app.NotificationChannel;",
+              "import android.app.NotificationManager;",
+              "import android.app.PendingIntent;",
+              "import android.app.Service;",
+              "import android.content.Intent;",
+              "import android.content.pm.ServiceInfo;",
+              "import android.os.Build;",
+              "import android.os.IBinder;",
+              "import android.os.PowerManager;",
+              "public class BackgroundAudioService extends Service {",
+              "  private static final String CHANNEL_ID = \"baysic_bg_audio\";",
+              "  private PowerManager.WakeLock wakeLock;",
+              "  @Override",
+              "  public void onCreate() {",
+              "    super.onCreate();",
+              "    try {",
+              "      PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);",
+              "      if (pm != null) {",
+              "        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, \"BaysicMusic::AudioWakeLock\");",
+              "        wakeLock.acquire();",
+              "      }",
+              "    } catch (Exception ignored) {}",
+              "  }",
+              "  @Override",
+              "  public int onStartCommand(Intent intent, int flags, int startId) {",
+              "    try {",
+              "      if (Build.VERSION.SDK_INT >= 26) {",
+              "        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, \"BaysicMusic Playback\", NotificationManager.IMPORTANCE_LOW);",
+              "        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);",
+              "        if (nm != null) nm.createNotificationChannel(ch);",
+              "      }",
+              "      Intent openApp = new Intent(this, MainActivity.class);",
+              "      int piFlags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT;",
+              "      PendingIntent pi = PendingIntent.getActivity(this, 0, openApp, piFlags);",
+              "      Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);",
+              "      Notification n = nb.setContentTitle(\"BaysicMusic\").setContentText(\"Memutar musik di latar belakang\").setSmallIcon(getApplicationInfo().icon).setOngoing(true).setContentIntent(pi).build();",
+              "      if (Build.VERSION.SDK_INT >= 29) {",
+              "        startForeground(1001, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);",
+              "      } else {",
+              "        startForeground(1001, n);",
+              "      }",
+              "    } catch (Exception ignored) {}",
+              "    return START_STICKY;",
+              "  }",
+              "  @Override",
+              "  public void onTaskRemoved(Intent rootIntent) {",
+              "    stopSelf();",
+              "    super.onTaskRemoved(rootIntent);",
+              "  }",
+              "  @Override",
+              "  public void onDestroy() {",
+              "    try {",
+              "      if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();",
+              "    } catch (Exception ignored) {}",
+              "    super.onDestroy();",
+              "  }",
+              "  @Override",
+              "  public IBinder onBind(Intent intent) { return null; }",
+              "}"
+            ].join("\n"));
+
+            fs.writeFileSync(javaDir + "/MainActivity.java", [
+              "package com.baysicmusic.app;",
+              "import android.content.Intent;",
+              "import android.view.View;",
               "import android.webkit.CookieManager;",
               "import android.webkit.WebSettings;",
               "import android.webkit.WebView;",
+              "import androidx.core.content.ContextCompat;",
               "import com.getcapacitor.BridgeActivity;",
               "public class MainActivity extends BridgeActivity {",
+              "  private void keepWebViewAlive() {",
+              "    if (this.bridge != null && this.bridge.getWebView() != null) {",
+              "      WebView wv = this.bridge.getWebView();",
+              "      wv.onResume();",
+              "      wv.resumeTimers();",
+              "      wv.dispatchWindowVisibilityChanged(View.VISIBLE);",
+              "    }",
+              "  }",
               "  @Override",
               "  public void onStart() {",
               "    super.onStart();",
+              "    try {",
+              "      ContextCompat.startForegroundService(this, new Intent(this, BackgroundAudioService.class));",
+              "    } catch (Exception ignored) {}",
               "    if (this.bridge != null && this.bridge.getWebView() != null) {",
               "      WebView wv = this.bridge.getWebView();",
               "      WebSettings s = wv.getSettings();",
@@ -68,6 +192,23 @@ jobs:
               "      s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);",
               "      CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);",
               "    }",
+              "  }",
+              "  @Override",
+              "  public void onPause() {",
+              "    super.onPause();",
+              "    keepWebViewAlive();",
+              "  }",
+              "  @Override",
+              "  public void onStop() {",
+              "    super.onStop();",
+              "    keepWebViewAlive();",
+              "  }",
+              "  @Override",
+              "  public void onDestroy() {",
+              "    if (isFinishing()) {",
+              "      try { stopService(new Intent(this, BackgroundAudioService.class)); } catch (Exception ignored) {}",
+              "    }",
+              "    super.onDestroy();",
               "  }",
               "}"
             ].join("\n"));
