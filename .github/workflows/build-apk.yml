@@ -28,8 +28,9 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
           npm install --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.baysicmusic.app",appName:"BaysicMusic",webDir:"dist",server:{androidScheme:"https"},android:{allowMixedContent:true,backgroundColor:"#141417"}},null,2));'
+          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.baysicmusic.app",appName:"BaysicMusic",webDir:"dist",server:{androidScheme:"https"},plugins:{CapacitorHttp:{enabled:true}},android:{allowMixedContent:true,backgroundColor:"#141417"}},null,2));'
           npx cap add android
+          node -e 'const fs=require("fs");const p="android/app/src/main/AndroidManifest.xml";let m=fs.readFileSync(p,"utf8");if(!m.includes("usesCleartextTraffic"))m=m.replace("<application","<application android:usesCleartextTraffic=\"true\"");fs.writeFileSync(p,m);'
           npx cap sync android
 
       - name: Apply custom BaysicMusic launcher icons
