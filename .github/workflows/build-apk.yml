@@ -27,7 +27,7 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.baysicmusic.app",appName:"BaysicMusic",webDir:"dist",server:{androidScheme:"https"},android:{allowMixedContent:true,backgroundColor:"#141417"}},null,2));'
           npx cap add android
           npx cap sync android
