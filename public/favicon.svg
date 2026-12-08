@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3E2416" />
+      <stop offset="100%" stop-color="#1D0F08" />
+    </linearGradient>
+    <linearGradient id="arc" x1="10" y1="12" x2="54" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E09356" />
+      <stop offset="25%" stop-color="#42D483" />
+      <stop offset="52%" stop-color="#38BDF8" />
+      <stop offset="76%" stop-color="#F4F4F5" />
+      <stop offset="100%" stop-color="#EF4444" />
+    </linearGradient>
+    <linearGradient id="cupL" x1="10" y1="28" x2="21" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E89B5E" />
+      <stop offset="55%" stop-color="#2FA866" />
+      <stop offset="100%" stop-color="#14532D" />
+    </linearGradient>
+    <linearGradient id="cupR" x1="43" y1="28" x2="54" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#450A0A" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#arc)" stroke-width="2" opacity="0.8" />
+  <path d="M12.5 34.5C12.5 21.8 21.2 11.5 32 11.5C42.8 11.5 51.5 21.8 51.5 34.5" stroke="url(#arc)" stroke-width="4.6" stroke-linecap="round" />
+  <path d="M23 13.8C26 12.6 29 12.1 32 12.1C35 12.1 38 12.6 41 13.8" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
+  <g transform="rotate(-7 15.5 39.5)">
+    <rect x="10" y="30" width="10.5" height="19.5" rx="5.25" fill="url(#cupL)" stroke="#FFFFFF" stroke-width="1.5" />
+    <rect x="17.5" y="32.5" width="3.5" height="14.5" rx="1.75" fill="#18181B" opacity="0.72" />
+  </g>
+  <g transform="rotate(7 48.5 39.5)">
+    <rect x="43.5" y="30" width="10.5" height="19.5" rx="5.25" fill="url(#cupR)" stroke="#FFFFFF" stroke-width="1.5" />
+    <rect x="43" y="32.5" width="3.5" height="14.5" rx="1.75" fill="#18181B" opacity="0.72" />
+  </g>
+  <path d="M23.5 39.5C25.2 39.5 26.2 33 28 33C29.8 33 30.2 44.5 32 44.5C33.8 44.5 34.4 30.5 36.2 30.5C38 30.5 38.8 39.5 40.5 39.5" stroke="url(#arc)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

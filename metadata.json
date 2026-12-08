@@ -1,0 +1,6 @@
+{
+  "name": "Baysic Music",
+  "description": "Baysic Music - Pemutar musik web responsif dengan katalog lagu Indonesia, Korea, Thailand, Filipina, dan Barat lengkap dengan lirik tersinkronisasi serta tiga tema alam beranimasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
