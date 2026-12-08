@@ -1,15 +1,15 @@
 import { Artist, LyricLine, Song } from '../types/music';
 
-const COVER_CACHE_KEY = 'baysic_cover_cache_v4';
-const ARTIST_CACHE_KEY = 'baysic_artist_cache_v7';
-const YT_CACHE_KEY = 'baysic_yt_cache_v8';
-const LYRICS_CACHE_KEY = 'baysic_lyrics_cache_v10';
+const COVER_CACHE_KEY = 'baysic_cover_cache_v5';
+const ARTIST_CACHE_KEY = 'baysic_artist_cache_v8';
+const YT_CACHE_KEY = 'baysic_yt_cache_v9';
+const LYRICS_CACHE_KEY = 'baysic_lyrics_cache_v11';
 
 try {
-  localStorage.removeItem('baysic_cover_cache_v3');
-  localStorage.removeItem('baysic_artist_cache_v6');
-  localStorage.removeItem('baysic_yt_cache_v7');
-  localStorage.removeItem('baysic_lyrics_cache_v9');
+  localStorage.removeItem('baysic_cover_cache_v4');
+  localStorage.removeItem('baysic_artist_cache_v7');
+  localStorage.removeItem('baysic_yt_cache_v8');
+  localStorage.removeItem('baysic_lyrics_cache_v10');
 } catch {
   // ignore
 }
@@ -53,6 +53,14 @@ const BANNED_COVER_KEYWORDS = [
   'workout mix',
   'sped up',
   'slowed',
+  'ao vivo',
+  'en vivo',
+  'concert',
+  'live at',
+  'live in',
+  'live from',
+  'unplugged',
+  'tour edition',
 ];
 
 function norm(s: string): string {
@@ -63,9 +71,13 @@ function norm(s: string): string {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function isBannedTitleOrAlbum(title: string, album: string): boolean {
+function isBannedTitleOrAlbum(title: string, album: string, requestedTitle: string): boolean {
+  const wantsSpecial = /\b(live|acoustic|concert|ao vivo)\b/i.test(requestedTitle);
+  if (wantsSpecial) return false;
   const combined = `${title} ${album}`.toLowerCase();
-  return BANNED_COVER_KEYWORDS.some((kw) => combined.includes(kw));
+  if (BANNED_COVER_KEYWORDS.some((kw) => combined.includes(kw))) return true;
+  if (/\((?:live|acoustic|ao vivo|concert)[^)]*\)/i.test(combined)) return true;
+  return false;
 }
 
 function artistAliases(artistName: string): string[] {
@@ -103,6 +115,7 @@ function artistAliases(artistName: string): string[] {
   if (lower.includes('cortis')) aliases.push('CORTIS', '코르티스');
   if (lower.includes('lngshot')) aliases.push('LNGSHOT', '롱샷');
   if (lower.includes('hearts2hearts')) aliases.push('Hearts2Hearts', 'H2H', '하츠투하츠');
+  if (lower.includes('yasmin')) aliases.push('Yasmin Sensação', 'Yasmin Sensacao');
   return Array.from(new Set(aliases));
 }
 
@@ -111,6 +124,16 @@ function stripOstAndParens(title: string): string {
     .replace(/ost\.?\s*[\w.\s-]+$/i, '')
     .replace(/\(.*?\)/g, '')
     .trim();
+}
+
+function titleVariants(targetTitle: string): string[] {
+  const cleanTarget = stripOstAndParens(targetTitle);
+  const parenMatch = targetTitle.match(/\(([^)]+)\)/);
+  const parenTitle = parenMatch ? parenMatch[1].trim() : '';
+  const list = [cleanTarget, parenTitle].filter(Boolean);
+  const n = norm(cleanTarget);
+  if (n === 'fanatico') list.push('Fanatismo');
+  return Array.from(new Set(list));
 }
 
 function scoreArtistMatch(candidateArtist: string, targetArtist: string): number {
@@ -128,11 +151,8 @@ function scoreArtistMatch(candidateArtist: string, targetArtist: string): number
 }
 
 function scoreTrackMatch(candidateTitle: string, targetTitle: string): number {
-  const cleanTarget = stripOstAndParens(targetTitle);
-  const parenMatch = targetTitle.match(/\(([^)]+)\)/);
-  const parenTitle = parenMatch ? parenMatch[1].trim() : '';
   const cand = norm(candidateTitle);
-  const targets = [norm(cleanTarget), parenTitle ? norm(parenTitle) : ''].filter(Boolean);
+  const targets = titleVariants(targetTitle).map(norm).filter(Boolean);
   if (!cand || targets.length === 0) return 0;
   let best = 0;
   for (const targ of targets) {
@@ -148,24 +168,28 @@ function escapeRegExp(s: string): string {
 }
 
 function matchesTrackBoundary(candidateTitle: string, targetTitle: string): boolean {
-  const cleanTarget = stripOstAndParens(targetTitle) || targetTitle.replace(/\(.*?\)/g, '').trim();
-  const cleanLower = cleanTarget.toLowerCase().trim();
-  const isAsciiShort = /^[\x00-\x7F]+$/.test(cleanLower) && cleanLower.replace(/\s+/g, '').length <= 5;
-  if (isAsciiShort) {
-    const cleanAlpha = cleanLower.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
-    if (!cleanAlpha) return false;
-    const re = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(cleanAlpha)}(?:$|[^\\p{L}\\p{N}])`, 'iu');
-    return re.test(candidateTitle.normalize('NFKD'));
+  const variants = titleVariants(targetTitle);
+  for (const cleanTarget of variants) {
+    const cleanLower = cleanTarget.toLowerCase().trim();
+    const isAsciiShort = /^[\x00-\x7F]+$/.test(cleanLower) && cleanLower.replace(/\s+/g, '').length <= 5;
+    if (isAsciiShort) {
+      const cleanAlpha = cleanLower.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+      if (!cleanAlpha) continue;
+      const re = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(cleanAlpha)}(?:$|[^\\p{L}\\p{N}])`, 'iu');
+      if (re.test(candidateTitle.normalize('NFKD'))) return true;
+    } else {
+      const nCand = norm(candidateTitle);
+      const nTarget = norm(cleanTarget);
+      if (nTarget && nCand.includes(nTarget)) return true;
+    }
   }
-  const nCand = norm(candidateTitle);
-  const nTarget = norm(cleanTarget);
-  return Boolean(nTarget && nCand.includes(nTarget));
+  return false;
 }
 
 function hasUnrequestedVariant(candidateTitle: string, requestedTitle: string): boolean {
   const reqNorm = norm(requestedTitle);
   const benignPattern =
-    /^(explicit|clean|album version|album ver\.?|original|original version|single version|studio version|official audio|audio|audio only|áudio oficial|audio oficial|official lyric video|official lyric|lyric video|official music video|official mv|official video|vídeo oficial|video oficial|visualizer|visualiser|color coded.*|lyrics?.*|lyrics? indo|indo|sub indo|thaisub|engsub|rom.*|letra.*|hi-res|无损|官方|官方版|原版|完整版|中英字幕|中文字幕|歌词|ost.*|เพลงประกอบซีรีส์.*|feat\.?.*|ft\.?.*|with .*|prod\.?.*)$/i;
+    /^(explicit|clean|album version|album ver\.?|original|original version|single version|studio version|official audio|audio|audio only|áudio oficial|audio oficial|official lyric video|official lyric|lyric video|official music video|official mv|official video|vídeo oficial|video oficial|clipe oficial|visualizer|visualiser|color coded.*|lyrics?.*|lyrics? indo|indo|sub indo|thaisub|engsub|rom.*|letra.*|hi-res|无损|官方|官方版|原版|完整版|中英字幕|中文字幕|歌词|ost.*|เพลงประกอบซีรีส์.*|feat\.?.*|ft\.?.*|with .*|prod\.?.*)$/i;
   const matches = candidateTitle.matchAll(/[（(\[【]([^）)\]】]+)[）)\]】]/g);
   for (const m of matches) {
     const inside = (m[1] || '').trim();
@@ -208,7 +232,7 @@ function isConcertOrNonStudio(
   }
 
   const nonStudioKeywords =
-    /\b(live(?!\s+action)|concert|tour|fancam|fanday|fancon|fanmeet|fan\s*meeting|afterparty|after\s*party|starlympics?|starlimpics?|festival|showcase|encore|soundcheck|stage|t-pop\s*stage|live\s*house|medley|turnê|turne|rock\s*in\s*rio|coachella|lollapalooza|glastonbury|summerswag|summersonic|mama\s*awards|melon\s*music|golden\s*disc|inkigayo|music\s*bank|music\s*core|m\s*countdown|the\s*seasons|sketchbook|immortal\s*songs|tiny\s*desk|tinydesk|killing\s*voice|first\s*take|it's\s*live|colors\s*show|unplugged|band\s*ver|band\s*version|acoustic|choreography|dance\s*practice|karaoke|instrumental|kwinst|remix|cover|covered\s*by|tribute|reaction|teaser|trailer|tutorial|behind|sped\s*up|slowed|nightcore|8d|1\s*hour|mashup|demo|unreleased|leaked|1\.0\+|version\s*1\.0|acapella|vocals?\s*only|tab|tabs)\b|เวอร์ชัน|เวอร์ชั่น|คาราโอเกะ|คอนเสิร์ต|แฟนมีต|แฟนคอน|แสดงสด|ร้องสด|งานคอน|现场|演唱会|音乐节|巡演|巡回|日本场|舞台|直拍|安可|打歌|音银|伴奏|纯音乐|翻唱|耳返|返听|爆改|清唱|吉他|贝斯|架子鼓|简谱|五线谱|琴谱|歌谱|乐谱|曲谱|教学|콘서트|라이브|무대|직캠|팬미팅|팬콘|앵콜|페스티벌|음악중심|인기가요|뮤직뱅크|엠카운트다운|더\s*시즌즈|킬링보이스|ライブ|コンサート|フェス|ツアー|公演|生歌|弾き語り|カバー/i;
+    /\b(live(?!\s+action)|ao\s*vivo|en\s*vivo|concert|tour|dvd|fancam|fanday|fancon|fanmeet|fan\s*meeting|afterparty|after\s*party|starlympics?|starlimpics?|festival|showcase|encore|soundcheck|stage|t-pop\s*stage|live\s*house|medley|turnê|turne|rock\s*in\s*rio|coachella|lollapalooza|glastonbury|summerswag|summersonic|mama\s*awards|melon\s*music|golden\s*disc|inkigayo|music\s*bank|music\s*core|m\s*countdown|the\s*seasons|sketchbook|immortal\s*songs|tiny\s*desk|tinydesk|killing\s*voice|first\s*take|it's\s*live|colors\s*show|unplugged|band\s*ver|band\s*version|acoustic|choreography|dance\s*practice|karaoke|instrumental|kwinst|remix|cover|covered\s*by|tribute|reaction|teaser|trailer|tutorial|behind|sped\s*up|slowed|nightcore|8d|1\s*hour|mashup|demo|unreleased|leaked|1\.0\+|version\s*1\.0|acapella|vocals?\s*only|tab|tabs)\b|เวอร์ชัน|เวอร์ชั่น|คาราโอเกะ|คอนเสิร์ต|แฟนมีต|แฟนคอน|แสดงสด|ร้องสด|งานคอน|现场|演唱会|音乐节|巡演|巡回|日本场|舞台|直拍|安可|打歌|音银|伴奏|纯音乐|翻唱|耳返|返听|爆改|清唱|吉他|贝斯|架子鼓|简谱|五线谱|琴谱|歌谱|乐谱|曲谱|教学|콘서트|라이브|무대|직캠|팬미팅|팬콘|앵콜|페스티벌|음악중심|인기가요|뮤직뱅크|엠카운트다운|더\s*시즌즈|킬링보이스|ライブ|コンサート|フェス|ツアー|公演|生歌|弾き語り|カバー/i;
   if (nonStudioKeywords.test(candidateTitle)) return true;
 
   if (
@@ -298,7 +322,7 @@ function createQueue(maxConcurrent: number) {
 }
 
 const enqueueCover = createQueue(6);
-const enqueueArtist = createQueue(4);
+const enqueueArtist = createQueue(3);
 
 export async function resolveSongCover(song: Song): Promise<string | null> {
   const cached = memoryCoverCache.get(song.id);
@@ -309,10 +333,12 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
   const promise = enqueueCover(async () => {
     try {
       const primaryArtist = song.artistName.split('/')[0].trim();
-      const cleanTitle = stripOstAndParens(song.title) || song.title.replace(/\(.*?\)/g, '').trim();
+      const variants = titleVariants(song.title);
+      const cleanTitle = variants[0] || song.title;
       const country = COUNTRY_BY_CATEGORY[song.category] || 'US';
       const aliases = artistAliases(song.artistName);
-      const searchArtist = aliases.find((a) => a !== song.artistName && a.length < song.artistName.length) || primaryArtist;
+      const searchArtist =
+        aliases.find((a) => a !== song.artistName && a.length < song.artistName.length) || primaryArtist;
 
       const candidates: Array<{ url: string; score: number }> = [];
       const itunesCountries = Array.from(new Set([country, 'US']));
@@ -322,6 +348,7 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
           new Set([
             `${searchArtist} ${cleanTitle}`,
             `${primaryArtist} ${cleanTitle}`,
+            variants[1] ? `${searchArtist} ${variants[1]}` : '',
             song.artistName.includes('Peterpan') ? `NOAH ${cleanTitle}` : '',
             song.artistName.includes('Peterpan') ? `Peterpan ${cleanTitle}` : '',
           ].filter(Boolean))
@@ -329,7 +356,7 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
         for (const q of queries) {
           try {
             const res = await fetch(
-              `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=${c}&media=music&entity=song&limit=8`
+              `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=${c}&media=music&entity=song&limit=10`
             );
             if (!res.ok) continue;
             const json = (await res.json()) as {
@@ -345,14 +372,13 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
               const tName = item.trackName || '';
               const aName = item.artistName || '';
               const cName = item.collectionName || '';
-              if (isBannedTitleOrAlbum(tName, cName)) continue;
+              if (isBannedTitleOrAlbum(tName, cName, song.title)) continue;
               const aScore = scoreArtistMatch(aName, song.artistName);
               const tScore = scoreTrackMatch(tName, song.title);
               if (aScore === 0 || tScore === 0) continue;
               let bonus = 0;
-              if (norm(cName).includes(norm(song.album)) || norm(song.album).includes(norm(cName))) bonus += 4;
-              if (tName.toLowerCase().includes('live') || tName.toLowerCase().includes('karaoke')) bonus -= 4;
-              if (cName.toLowerCase().includes('hits') || cName.toLowerCase().includes('compilation')) bonus -= 1;
+              if (norm(cName).includes(norm(song.album)) || norm(song.album).includes(norm(cName))) bonus += 5;
+              if (cName.toLowerCase().includes('hits') || cName.toLowerCase().includes('compilation')) bonus -= 2;
               candidates.push({
                 url: item.artworkUrl100.replace('100x100bb', '600x600bb'),
                 score: aScore + tScore + bonus,
@@ -364,10 +390,11 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
         }
       }
 
-      try {
-        const q = `${searchArtist} ${cleanTitle}`;
-        const dzRes = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=8`);
-        if (dzRes.ok) {
+      for (const t of variants) {
+        try {
+          const q = `${searchArtist} ${t}`;
+          const dzRes = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=8`);
+          if (!dzRes.ok) continue;
           const dzJson = (await dzRes.json()) as {
             data?: Array<{
               title?: string;
@@ -381,18 +408,17 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
             const tName = item.title || '';
             const aName = item.artist?.name || '';
             const cName = item.album?.title || '';
-            if (isBannedTitleOrAlbum(tName, cName)) continue;
+            if (isBannedTitleOrAlbum(tName, cName, song.title)) continue;
             const aScore = scoreArtistMatch(aName, song.artistName);
             const tScore = scoreTrackMatch(tName, song.title);
             if (aScore === 0 || tScore === 0) continue;
-            let bonus = 1;
-            if (norm(cName).includes(norm(song.album)) || norm(song.album).includes(norm(cName))) bonus += 4;
-            if (tName.toLowerCase().includes('live')) bonus -= 4;
+            let bonus = 2;
+            if (norm(cName).includes(norm(song.album)) || norm(song.album).includes(norm(cName))) bonus += 5;
             candidates.push({ url: cov, score: aScore + tScore + bonus });
           }
+        } catch {
+          // continue
         }
-      } catch {
-        // continue
       }
 
       if (candidates.length > 0) {
@@ -426,6 +452,160 @@ export function getCachedCoverUrl(songId: string): string | undefined {
   return memoryCoverCache.get(songId);
 }
 
+async function fetchDeezerArtistPhoto(name: string): Promise<string | null> {
+  if (name.toLowerCase() === 'bini') return null;
+  const aliases = artistAliases(name);
+  for (const alias of aliases) {
+    try {
+      const res = await fetch(`https://api.deezer.com/search/artist?q=${encodeURIComponent(alias)}&limit=5`);
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: Array<{ name?: string; picture_xl?: string; picture_big?: string; nb_fan?: number }>;
+      };
+      const matches = (json.data || [])
+        .filter(
+          (item) =>
+            (item.picture_xl || item.picture_big) &&
+            !String(item.picture_xl || item.picture_big).includes('/images/artist//') &&
+            !String(item.picture_xl || item.picture_big).includes('d41d8cd98f00b204e9800998ecf8427e')
+        )
+        .map((item) => ({
+          url: item.picture_xl || item.picture_big || '',
+          score: scoreArtistMatch(item.name || '', name),
+          fans: item.nb_fan || 0,
+        }))
+        .filter((x) => x.score >= 6 && x.url)
+        .sort((a, b) => b.score - a.score || b.fans - a.fans);
+      if (matches.length > 0) return matches[0].url;
+    } catch {
+      // continue
+    }
+  }
+  return null;
+}
+
+async function fetchWikiArtistPhoto(wikiTitle: string, wikiLang: string): Promise<string | null> {
+  if (!wikiTitle) return null;
+  for (const lang of Array.from(new Set([wikiLang || 'en', 'en', 'id']))) {
+    try {
+      const res = await fetch(
+        `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wikiTitle.replace(/ /g, '_'))}`,
+        { headers: { 'User-Agent': 'BaysicMusic/1.0' } }
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        originalimage?: { source?: string };
+        thumbnail?: { source?: string };
+      };
+      const pic = data.originalimage?.source || data.thumbnail?.source;
+      if (pic && !/\.svg(\?|$)/i.test(pic)) return pic;
+    } catch {
+      // continue
+    }
+  }
+  return null;
+}
+
+async function fetchYouTubeChannelAvatar(name: string): Promise<string | null> {
+  const aliases = artistAliases(name);
+  const ytQueries = name.toLowerCase() === 'bini' ? ['BINI Official', 'BINI PH'] : aliases;
+  for (const qName of ytQueries) {
+    try {
+      const res = await fetch(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(qName)}&sp=EgIQAg%253D%253D`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+        }
+      );
+      if (!res.ok) continue;
+      const html = await res.text();
+      const match = html.match(/(?:var ytInitialData|window\["ytInitialData"\])\s*=\s*(\{.*?\});<\/script>/);
+      if (!match) continue;
+      const data = JSON.parse(match[1]) as {
+        contents?: {
+          twoColumnSearchResultsRenderer?: {
+            primaryContents?: {
+              sectionListRenderer?: {
+                contents?: Array<{
+                  itemSectionRenderer?: {
+                    contents?: Array<{
+                      channelRenderer?: {
+                        title?: { simpleText?: string };
+                        thumbnail?: { thumbnails?: Array<{ url?: string }> };
+                        ownerBadges?: unknown[];
+                      };
+                    }>;
+                  };
+                }>;
+              };
+            };
+          };
+        };
+      };
+      const sections =
+        data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+      const candidates: Array<{ url: string; score: number }> = [];
+      for (const sec of sections) {
+        for (const item of sec?.itemSectionRenderer?.contents || []) {
+          const ch = item.channelRenderer;
+          if (!ch?.thumbnail?.thumbnails?.length) continue;
+          const chTitle = ch.title?.simpleText || '';
+          const aScore = scoreArtistMatch(chTitle, name);
+          if (aScore === 0) continue;
+          const rawUrl = ch.thumbnail.thumbnails[ch.thumbnail.thumbnails.length - 1]?.url || '';
+          if (!rawUrl) continue;
+          const fullUrl = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
+          const hiResUrl = fullUrl.replace(/=s\d+-c-k-c0x00ffffff-no-rj.*/, '=s800-c-k-c0x00ffffff-no-rj');
+          const verifiedBonus = Array.isArray(ch.ownerBadges) && ch.ownerBadges.length > 0 ? 10 : 0;
+          const exactQueryBonus = norm(chTitle) === norm(qName) ? 15 : 0;
+          const noisyPenalty = /\b(topic|fan|clips|edits|reaction|lyrics)\b/i.test(chTitle) ? -6 : 0;
+          candidates.push({
+            url: hiResUrl,
+            score: aScore + verifiedBonus + exactQueryBonus + noisyPenalty,
+          });
+        }
+      }
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.score - a.score);
+        return candidates[0].url;
+      }
+    } catch {
+      // continue
+    }
+  }
+  return null;
+}
+
+async function fetchItunesArtistFallback(artist: Artist): Promise<string | null> {
+  const country = COUNTRY_BY_CATEGORY[artist.category] || 'ID';
+  const queries = Array.from(new Set([artist.itunesQuery, artist.name].filter(Boolean)));
+  for (const q of queries) {
+    for (const c of Array.from(new Set([country, 'US']))) {
+      try {
+        const res = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=${c}&media=music&entity=song&limit=3`
+        );
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          results?: Array<{ artistName?: string; artworkUrl100?: string }>;
+        };
+        const matched = (data.results || []).find(
+          (r) => r.artworkUrl100 && scoreArtistMatch(r.artistName || '', artist.name) > 0
+        );
+        const art = matched?.artworkUrl100 || data.results?.[0]?.artworkUrl100;
+        if (art) return art.replace('100x100bb', '600x600bb');
+      } catch {
+        // continue
+      }
+    }
+  }
+  return null;
+}
+
 export async function resolveArtistPhoto(artist: Artist): Promise<string | null> {
   const cached = memoryArtistCache.get(artist.id);
   if (cached) return cached;
@@ -434,71 +614,33 @@ export async function resolveArtistPhoto(artist: Artist): Promise<string | null>
 
   const promise = enqueueArtist(async () => {
     try {
-      if (artist.name.toLowerCase() !== 'bini') {
-        const aliases = artistAliases(artist.name);
-        for (const alias of aliases) {
-          try {
-            const dzRes = await fetch(`https://api.deezer.com/search/artist?q=${encodeURIComponent(alias)}&limit=5`);
-            if (!dzRes.ok) continue;
-            const dzData = (await dzRes.json()) as {
-              data?: Array<{ name?: string; picture_xl?: string; picture_big?: string }>;
-            };
-            const matched = (dzData.data || []).find(
-              (a) => a.name && scoreArtistMatch(a.name, artist.name) >= 6 && (a.picture_xl || a.picture_big)
-            );
-            const pic = matched?.picture_xl || matched?.picture_big;
-            if (pic && !pic.includes('default')) {
-              memoryArtistCache.set(artist.id, pic);
-              saveStorageCache(ARTIST_CACHE_KEY, memoryArtistCache);
-              return pic;
-            }
-          } catch {
-            // continue
-          }
-        }
+      let pic: string | null = null;
+      if (artist.photoSource === 'wiki') {
+        pic =
+          (await fetchWikiArtistPhoto(artist.wikiTitle, artist.wikiLang || 'en')) ||
+          (await fetchYouTubeChannelAvatar(artist.name)) ||
+          (await fetchDeezerArtistPhoto(artist.name));
+      } else if (artist.photoSource === 'youtube') {
+        pic =
+          (await fetchYouTubeChannelAvatar(artist.name)) ||
+          (await fetchDeezerArtistPhoto(artist.name)) ||
+          (await fetchWikiArtistPhoto(artist.wikiTitle, artist.wikiLang || 'en'));
+      } else {
+        // Prefer official studio press portraits (Deezer & Wikipedia) then latest YouTube Official Channel
+        pic =
+          (await fetchDeezerArtistPhoto(artist.name)) ||
+          (await fetchWikiArtistPhoto(artist.wikiTitle, artist.wikiLang || 'en')) ||
+          (await fetchYouTubeChannelAvatar(artist.name));
       }
 
-      if (artist.wikiTitle) {
-        const lang = artist.wikiLang || 'en';
-        try {
-          const wkRes = await fetch(
-            `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(artist.wikiTitle)}`
-          );
-          if (wkRes.ok) {
-            const wkData = (await wkRes.json()) as {
-              originalimage?: { source?: string };
-              thumbnail?: { source?: string };
-            };
-            const pic = wkData.originalimage?.source || wkData.thumbnail?.source;
-            if (pic) {
-              memoryArtistCache.set(artist.id, pic);
-              saveStorageCache(ARTIST_CACHE_KEY, memoryArtistCache);
-              return pic;
-            }
-          }
-        } catch {
-          // continue
-        }
+      if (!pic) {
+        pic = await fetchItunesArtistFallback(artist);
       }
 
-      const country = COUNTRY_BY_CATEGORY[artist.category] || 'US';
-      const itRes = await fetch(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(artist.itunesQuery || artist.name)}&country=${country}&media=music&entity=song&limit=3`
-      );
-      if (itRes.ok) {
-        const itData = (await itRes.json()) as {
-          results?: Array<{ artistName?: string; artworkUrl100?: string }>;
-        };
-        const matched = (itData.results || []).find(
-          (r) => r.artworkUrl100 && scoreArtistMatch(r.artistName || '', artist.name) > 0
-        );
-        const art = matched?.artworkUrl100 || itData.results?.[0]?.artworkUrl100;
-        if (art) {
-          const url = art.replace('100x100bb', '600x600bb');
-          memoryArtistCache.set(artist.id, url);
-          saveStorageCache(ARTIST_CACHE_KEY, memoryArtistCache);
-          return url;
-        }
+      if (pic) {
+        memoryArtistCache.set(artist.id, pic);
+        saveStorageCache(ARTIST_CACHE_KEY, memoryArtistCache);
+        return pic;
       }
       return null;
     } catch {
@@ -520,18 +662,14 @@ export async function resolveDirectAudioStream(song: Song): Promise<DirectAudioS
 
   const promise = (async () => {
     try {
-      const cleanTitle = stripOstAndParens(song.title) || song.title.replace(/\(.*?\)/g, '').trim();
-      const parenMatch = song.title.match(/\(([^)]+)\)/);
+      const variants = titleVariants(song.title);
       const aliases = artistAliases(song.artistName);
       const stageArtist = aliases.find((a) => a.length >= 2) || song.artistName.split('/')[0].trim();
       const isDjTrack = song.title.toLowerCase().startsWith('dj ');
       const wantsSpecial = /(remix|live|acoustic|inst|demo|ver\.|version)/i.test(song.title);
 
       const queries = Array.from(
-        new Set([
-          `${stageArtist} ${cleanTitle}`,
-          parenMatch ? `${stageArtist} ${parenMatch[1].trim()}` : '',
-        ].filter(Boolean))
+        new Set(variants.map((v) => `${stageArtist} ${v}`).filter(Boolean))
       );
 
       for (const kw of queries) {
@@ -615,6 +753,21 @@ interface RankedVideo extends YouTubeCandidate {
   isStudioMaster: boolean;
 }
 
+async function isYouTubeEmbeddable(videoId: string): Promise<boolean> {
+  try {
+    const oe = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`
+    );
+    if (!oe.ok) return false;
+    const emb = await fetch(`https://www.youtube.com/embed/${videoId}`);
+    if (!emb.ok) return false;
+    const html = await emb.text();
+    return !html.includes('Video unavailable') && !html.includes('"status":"UNPLAYABLE"');
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandidate[]> {
   const cached = memoryYtCache.get(song.id);
   if (cached && cached.length > 0) return cached;
@@ -623,7 +776,8 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
 
   const promise = (async () => {
     try {
-      const cleanTitle = stripOstAndParens(song.title) || song.title.replace(/\(.*?\)/g, '').trim();
+      const variants = titleVariants(song.title);
+      const cleanTitle = variants[0] || song.title;
       const aliases = artistAliases(song.artistName);
       const stageArtist = aliases.find((a) => a.length >= 2) || song.artistName.split('/')[0].trim();
       const featClean = song.feat ? song.feat.replace(/^feat\.?\s*/i, '').trim() : '';
@@ -636,14 +790,15 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
             `https://www.youtube.com/results?search_query=${encodeURIComponent(queryText)}`,
             {
               headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
                 'Accept-Language': 'en-US,en;q=0.9',
               },
             }
           );
           if (!res.ok) return [];
           const html = await res.text();
-          const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+          const match = html.match(/(?:var ytInitialData|window\["ytInitialData"\])\s*=\s*(\{.*?\});<\/script>/);
           if (!match) return [];
           const data = JSON.parse(match[1]) as {
             contents?: {
@@ -685,8 +840,7 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
               const chanLower = vChan.toLowerCase();
               const nTitle = norm(vTitle);
               const nTargetTitle = norm(cleanTitle);
-              const parenMatch = song.title.match(/\(([^)]+)\)/);
-              const nParen = parenMatch ? norm(parenMatch[1].trim()) : '';
+              const nParen = variants[1] ? norm(variants[1]) : '';
               const nArtist = norm(stageArtist);
 
               const hasTitleMatch =
@@ -732,6 +886,8 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
                 lower.includes('official mv') ||
                 lower.includes('m/v') ||
                 lower.includes('official video') ||
+                lower.includes('vídeo oficial') ||
+                lower.includes('video oficial') ||
                 lower.includes('[mv]') ||
                 lower.includes('(mv)');
 
@@ -770,10 +926,14 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
 
       const primarySuffix = isDjTrack ? 'remix full bass' : isOstTrack ? 'audio' : 'official audio';
       const rawMap = new Map<string, RankedVideo>();
-      for (const item of await parseSearchPage(`${stageArtist} ${featClean} ${cleanTitle} ${primarySuffix}`.replace(/\s+/g, ' ').trim())) {
-        const prev = rawMap.get(item.videoId);
-        if (!prev || item.score > prev.score) rawMap.set(item.videoId, item);
-      }
+      const merge = (items: RankedVideo[]) => {
+        for (const item of items) {
+          const prev = rawMap.get(item.videoId);
+          if (!prev || item.score > prev.score) rawMap.set(item.videoId, item);
+        }
+      };
+
+      merge(await parseSearchPage(`${stageArtist} ${featClean} ${cleanTitle} ${primarySuffix}`.replace(/\s+/g, ' ').trim()));
 
       const bestSoFar = Array.from(rawMap.values()).sort((a, b) => b.score - a.score)[0];
       const needsTopicPass =
@@ -783,28 +943,27 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
           (song.duration > 30 && bestSoFar.durationSeconds > 30 && Math.abs(bestSoFar.durationSeconds - song.duration) > 4));
 
       if (needsTopicPass) {
-        for (const item of await parseSearchPage(`${stageArtist} ${cleanTitle} topic`.trim())) {
-          const prev = rawMap.get(item.videoId);
-          if (!prev || item.score > prev.score) rawMap.set(item.videoId, item);
+        merge(await parseSearchPage(`${stageArtist} ${cleanTitle} topic`.trim()));
+        if (variants[1]) {
+          merge(await parseSearchPage(`${stageArtist} ${variants[1]}`.trim()));
         }
       }
 
-      const sorted = Array.from(rawMap.values()).sort((a, b) => b.score - a.score).slice(0, 5);
+      if (rawMap.size === 0) {
+        merge(await parseSearchPage(`${stageArtist} ${cleanTitle}`.trim()));
+      }
+
+      const sorted = Array.from(rawMap.values()).sort((a, b) => b.score - a.score).slice(0, 6);
       const verified: YouTubeCandidate[] = [];
       for (const cand of sorted) {
-        try {
-          const oe = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${cand.videoId}`)}&format=json`);
-          if (oe.ok) {
-            verified.push({
-              videoId: cand.videoId,
-              title: cand.title,
-              channel: cand.channel,
-              durationSeconds: cand.durationSeconds,
-            });
-            if (verified.length >= 3) break;
-          }
-        } catch {
-          // continue
+        if (await isYouTubeEmbeddable(cand.videoId)) {
+          verified.push({
+            videoId: cand.videoId,
+            title: cand.title,
+            channel: cand.channel,
+            durationSeconds: cand.durationSeconds,
+          });
+          if (verified.length >= 3) break;
         }
       }
 
@@ -912,7 +1071,7 @@ export async function resolveSyncedLyrics(song: Song, actualDuration: number): P
 
   const promise = (async () => {
     try {
-      const cleanTitle = stripOstAndParens(song.title) || song.title.replace(/\(.*?\)/g, '').trim();
+      const cleanTitle = titleVariants(song.title)[0] || song.title;
       const res = await fetch(
         `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(song.artistName.split('/')[0].trim())}`
       );
