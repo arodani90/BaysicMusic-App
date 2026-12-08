@@ -25,12 +25,53 @@ jobs:
 
       - name: Build web app and bundle with Capacitor
         run: |
+          node -e '
+            const fs = require("fs");
+            let html = fs.readFileSync("index.html", "utf8");
+            if (!html.includes("name=\"referrer\"")) {
+              html = html.replace("<head>", "<head>\n    <meta name=\"referrer\" content=\"strict-origin-when-cross-origin\" />");
+              fs.writeFileSync("index.html", html);
+            }
+            let ae = fs.readFileSync("src/services/audioEngine.ts", "utf8");
+            ae = ae.replace("iframe.setAttribute(\x27playsinline\x27, \x271\x27);", "iframe.setAttribute(\x27playsinline\x27, \x271\x27); iframe.setAttribute(\x27referrerpolicy\x27, \x27strict-origin-when-cross-origin\x27);");
+            ae = ae.replace("if (!host || !window.YT?.Player) {\n          resolve();", "if (!host || !window.YT?.Player) {\n          this.ytLoadingPromise = null;\n          resolve();");
+            fs.writeFileSync("src/services/audioEngine.ts", ae);
+          '
           npm install --legacy-peer-deps
           npm run build
           npm install --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.baysicmusic.app",appName:"BaysicMusic",webDir:"dist",server:{androidScheme:"https"},plugins:{CapacitorHttp:{enabled:true}},android:{allowMixedContent:true,backgroundColor:"#141417"}},null,2));'
+          node -e 'const fs=require("fs");fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:"com.baysicmusic.app",appName:"BaysicMusic",webDir:"dist",server:{androidScheme:"https",hostname:"baysicmusic.web.app"},plugins:{CapacitorHttp:{enabled:true}},android:{allowMixedContent:true,backgroundColor:"#141417"}},null,2));'
           npx cap add android
-          node -e 'const fs=require("fs");const p="android/app/src/main/AndroidManifest.xml";let m=fs.readFileSync(p,"utf8");if(!m.includes("usesCleartextTraffic"))m=m.replace("<application","<application android:usesCleartextTraffic=\"true\"");fs.writeFileSync(p,m);'
+          node -e '
+            const fs = require("fs");
+            const mp = "android/app/src/main/AndroidManifest.xml";
+            let m = fs.readFileSync(mp, "utf8");
+            if (!m.includes("usesCleartextTraffic")) m = m.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            fs.writeFileSync(mp, m);
+            const jp = "android/app/src/main/java/com/baysicmusic/app/MainActivity.java";
+            fs.writeFileSync(jp, [
+              "package com.baysicmusic.app;",
+              "import android.webkit.CookieManager;",
+              "import android.webkit.WebSettings;",
+              "import android.webkit.WebView;",
+              "import com.getcapacitor.BridgeActivity;",
+              "public class MainActivity extends BridgeActivity {",
+              "  @Override",
+              "  public void onStart() {",
+              "    super.onStart();",
+              "    if (this.bridge != null && this.bridge.getWebView() != null) {",
+              "      WebView wv = this.bridge.getWebView();",
+              "      WebSettings s = wv.getSettings();",
+              "      s.setMediaPlaybackRequiresUserGesture(false);",
+              "      s.setJavaScriptEnabled(true);",
+              "      s.setDomStorageEnabled(true);",
+              "      s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);",
+              "      CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);",
+              "    }",
+              "  }",
+              "}"
+            ].join("\n"));
+          '
           npx cap sync android
 
       - name: Apply custom BaysicMusic launcher icons
