@@ -1,20 +1,20 @@
 import { Artist, LyricLine, Song } from '../types/music';
 
-const COVER_CACHE_KEY = 'baysic_cover_cache_v6';
-const ARTIST_CACHE_KEY = 'baysic_artist_cache_v9';
-const YT_CACHE_KEY = 'baysic_yt_cache_v10';
-const LYRICS_CACHE_KEY = 'baysic_lyrics_cache_v12';
+const COVER_CACHE_KEY = 'baysic_cover_cache_v7';
+const ARTIST_CACHE_KEY = 'baysic_artist_cache_v10';
+const YT_CACHE_KEY = 'baysic_yt_cache_v11';
+const LYRICS_CACHE_KEY = 'baysic_lyrics_cache_v13';
 
 try {
   for (const oldKey of [
-    'baysic_cover_cache_v4',
     'baysic_cover_cache_v5',
-    'baysic_artist_cache_v7',
+    'baysic_cover_cache_v6',
     'baysic_artist_cache_v8',
-    'baysic_yt_cache_v8',
+    'baysic_artist_cache_v9',
     'baysic_yt_cache_v9',
-    'baysic_lyrics_cache_v10',
+    'baysic_yt_cache_v10',
     'baysic_lyrics_cache_v11',
+    'baysic_lyrics_cache_v12',
   ]) {
     localStorage.removeItem(oldKey);
   }
@@ -223,7 +223,6 @@ function isConcertOrNonStudio(
     requestedTitle
   );
   if (isDjReq || wantsSpecial) return false;
-
   if (
     /^(?:\[?\d{6}\]?|\d{8}|\[?\d{2}\.\d{2}\.\d{2,4}\]?)\s+/i.test(candidateTitle.trim()) ||
     /[\[(]\d{6}[\])]|\b20\d{2}\s*(?:mama|concert|tour|live|festival|awards|fanday|fancon|fanmeet|starlympics?|summerswag)\b/i.test(
@@ -232,7 +231,6 @@ function isConcertOrNonStudio(
   ) {
     return true;
   }
-
   if (
     /\s@\s/.test(candidateTitle) ||
     /#\S*(?:tour|concert|live|fanday|fancon|fanmeet|afterparty|stage|fancam|festival|encore|awards|starlympics?|summerswag)\b/i.test(
@@ -241,11 +239,9 @@ function isConcertOrNonStudio(
   ) {
     return true;
   }
-
   const nonStudioKeywords =
     /\b(live(?!\s+action)|ao\s*vivo|en\s*vivo|concert|tour|dvd|fancam|fanday|fancon|fanmeet|fan\s*meeting|afterparty|after\s*party|starlympics?|starlimpics?|festival|showcase|encore|soundcheck|t-pop\s*stage|live\s*house|medley|turnê|turne|rock\s*in\s*rio|coachella|lollapalooza|glastonbury|summerswag|summersonic|mama\s*awards|melon\s*music|golden\s*disc|inkigayo|music\s*bank|music\s*core|m\s*countdown|the\s*seasons|sketchbook|immortal\s*songs|tiny\s*desk|tinydesk|killing\s*voice|first\s*take|it's\s*live|colors\s*show|unplugged|band\s*ver|band\s*version|acoustic|choreography|choreo|zumba|dance\s*practice|karaoke|mad|amv|instrumental|kwinst|remix|cover|covered\s*by|tribute|reaction|teaser|trailer|tutorial|behind|sped\s*up|slowed|nightcore|8d|1\s*hour|mashup|demo|unreleased|leaked|1\.0\+|version\s*1\.0|acapella|vocals?\s*only|tab|tabs)\b|เวอร์ชัน|เวอร์ชั่น|คาราโอเกะ|คอนเสิร์ต|แฟนมีต|แฟนคอน|แสดงสด|ร้องสด|งานคอน|现场|演唱会|音乐节|巡演|巡回|日本场|舞台|直拍|安可|打歌|音银|伴奏|纯音乐|翻唱|耳返|返听|爆改|清唱|吉他|贝斯|架子鼓|简谱|五线谱|琴谱|歌谱|乐谱|曲谱|教学|콘서트|라이브|무대|직캠|팬미팅|팬콘|앵콜|페스티벌|음악중심|인기가요|뮤직뱅크|엠카운트다운|더\s*시즌즈|킬링보이스|ライブ|コンサート|フェス|ツアー|公演|生歌|弾き語り|カバー|カラオケ|歌っちゃ王|ピアノ/i;
   if (nonStudioKeywords.test(candidateTitle)) return true;
-
   if (
     /\b(t-pop\s*stage|kbs\s*kpop|mbc\s*kpop|sbs\s*kpop|mnet\s*k-pop|1thek\s*live|it's\s*live|the\s*first\s*take|npr\s*music|bbc\s*radio|coachella|fancam)\b|谱|吉他|贝斯|鼓|钢琴|教学|教室/i.test(
       channelOrAuthor
@@ -253,7 +249,6 @@ function isConcertOrNonStudio(
   ) {
     return true;
   }
-
   return hasUnrequestedVariant(candidateTitle, requestedTitle);
 }
 
@@ -342,7 +337,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
-async function youtubeInnertubeSearch(query: string, params?: string): Promise<any> {
+async function youtubeInnertubeSearch(query: string, params?: string, timeoutMs = 1700): Promise<any> {
   try {
     const res = await withTimeout(
       fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
@@ -361,44 +356,14 @@ async function youtubeInnertubeSearch(query: string, params?: string): Promise<a
           ...(params ? { params } : {}),
         }),
       }),
-      5000,
+      timeoutMs,
       null as Response | null
     );
     if (res && res.ok) {
       return await res.json();
     }
   } catch {
-    // fall through to HTML fallback
-  }
-
-  try {
-    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}${
-      params === 'EgIQAg==' ? '&sp=EgIQAg%253D%253D' : ''
-    }`;
-    const res = await withTimeout(
-      fetch(url, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-      }),
-      5000,
-      null as Response | null
-    );
-    if (!res || !res.ok) return null;
-    const html = await res.text();
-    const match = html.match(/(?:var ytInitialData|window\["ytInitialData"\])\s*=\s*(\{.*?\});<\/script>/);
-    if (match) return JSON.parse(match[1]);
-    const hexMatch = html.match(/var ytInitialData\s*=\s*'([^']+)'/);
-    if (hexMatch) {
-      const decoded = hexMatch[1].replace(/\\x([0-9a-fA-F]{2})/g, (_, h) =>
-        String.fromCharCode(parseInt(h, 16))
-      );
-      return JSON.parse(decoded);
-    }
-  } catch {
-    // ignore
+    // fall through
   }
   return null;
 }
@@ -542,6 +507,7 @@ export async function resolveSongCover(song: Song): Promise<string | null> {
           return ytThumb;
         }
       }
+
       return null;
     } catch {
       return null;
@@ -617,7 +583,7 @@ async function fetchYouTubeChannelAvatar(name: string): Promise<string | null> {
   const ytQueries = name.toLowerCase() === 'bini' ? ['BINI Official', 'BINI PH'] : aliases;
   for (const qName of ytQueries) {
     try {
-      const data = await youtubeInnertubeSearch(qName, 'EgIQAg==');
+      const data = await youtubeInnertubeSearch(qName, 'EgIQAg==', 4000);
       if (!data) continue;
       const sections =
         data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
@@ -701,11 +667,9 @@ export async function resolveArtistPhoto(artist: Artist): Promise<string | null>
           (await fetchWikiArtistPhoto(artist.wikiTitle, artist.wikiLang || 'en')) ||
           (await fetchYouTubeChannelAvatar(artist.name));
       }
-
       if (!pic) {
         pic = await fetchItunesArtistFallback(artist);
       }
-
       if (pic) {
         memoryArtistCache.set(artist.id, pic);
         saveStorageCache(ARTIST_CACHE_KEY, memoryArtistCache);
@@ -726,7 +690,7 @@ export async function resolveArtistPhoto(artist: Artist): Promise<string | null>
 let cachedScClientId = '';
 let cachedScClientExpires = 0;
 
-async function getSoundCloudClientId(): Promise<string> {
+async function warmSoundCloudClientId(): Promise<string> {
   if (cachedScClientId && Date.now() < cachedScClientExpires) return cachedScClientId;
   try {
     const page = await withTimeout(
@@ -736,7 +700,7 @@ async function getSoundCloudClientId(): Promise<string> {
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         },
       }),
-      4000,
+      3500,
       null as Response | null
     );
     if (!page || !page.ok) return '';
@@ -744,8 +708,8 @@ async function getSoundCloudClientId(): Promise<string> {
     const scripts = Array.from(html.matchAll(/src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)).map(
       (m) => m[1]
     );
-    for (const s of scripts.reverse().slice(0, 6)) {
-      const jsRes = await withTimeout(fetch(s), 3000, null as Response | null);
+    for (const s of scripts.reverse().slice(0, 5)) {
+      const jsRes = await withTimeout(fetch(s), 2500, null as Response | null);
       if (!jsRes || !jsRes.ok) continue;
       const js = await jsRes.text();
       const m = js.match(/client_id:"([a-zA-Z0-9]{20,40})"/);
@@ -761,6 +725,12 @@ async function getSoundCloudClientId(): Promise<string> {
   return '';
 }
 
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void warmSoundCloudClientId();
+  }, 1200);
+}
+
 function browserSupportsHlsAudio(): boolean {
   try {
     if (typeof document === 'undefined') return false;
@@ -771,62 +741,129 @@ function browserSupportsHlsAudio(): boolean {
   }
 }
 
-async function resolveSoundCloudStream(song: Song, queries: string[]): Promise<DirectAudioStream | null> {
+async function resolveSoundCloudStream(song: Song, query: string): Promise<DirectAudioStream | null> {
   try {
-    const cid = await getSoundCloudClientId();
+    const cid = cachedScClientId && Date.now() < cachedScClientExpires ? cachedScClientId : '';
     if (!cid) return null;
     const allowHls = browserSupportsHlsAudio();
 
-    for (const kw of queries.slice(0, 2)) {
-      const res = await withTimeout(
-        fetch(
-          `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(kw)}&client_id=${cid}&limit=6`
-        ),
-        4000,
-        null as Response | null
+    const res = await withTimeout(
+      fetch(
+        `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&client_id=${cid}&limit=6`
+      ),
+      1100,
+      null as Response | null
+    );
+    if (!res || !res.ok) return null;
+    const json = (await res.json()) as {
+      collection?: Array<{
+        title?: string;
+        policy?: string;
+        streamable?: boolean;
+        duration?: number;
+        full_duration?: number;
+        user?: { username?: string };
+        media?: { transcodings?: Array<{ url?: string; format?: { protocol?: string } }> };
+      }>;
+    };
+
+    for (const tr of json.collection || []) {
+      if (!tr.streamable || tr.policy !== 'ALLOW' || !tr.title) continue;
+      const durSec = Math.round((tr.duration || 0) / 1000);
+      const fullSec = Math.round((tr.full_duration || 0) / 1000);
+      if (durSec < 55 || (fullSec > 0 && Math.abs(durSec - fullSec) > 5)) continue;
+      if (isConcertOrNonStudio(tr.title, tr.user?.username || '', song.title)) continue;
+      const tScore = scoreTrackMatch(tr.title, song.title);
+      const aScore = Math.max(
+        scoreArtistMatch(tr.title, song.artistName),
+        scoreArtistMatch(tr.user?.username || '', song.artistName)
       );
-      if (!res || !res.ok) continue;
-      const json = (await res.json()) as {
-        collection?: Array<{
-          title?: string;
-          policy?: string;
-          streamable?: boolean;
+      if (tScore < 7 || aScore === 0 || !matchesTrackBoundary(tr.title, song.title)) continue;
+      if (song.duration > 30 && Math.abs(durSec - song.duration) > 10) continue;
+
+      const tc =
+        tr.media?.transcodings?.find((x) => x.format?.protocol === 'progressive' && x.url) ||
+        (allowHls ? tr.media?.transcodings?.find((x) => x.format?.protocol === 'hls' && x.url) : undefined);
+      if (!tc?.url) continue;
+
+      const trRes = await withTimeout(fetch(`${tc.url}?client_id=${cid}`), 1000, null as Response | null);
+      if (!trRes || !trRes.ok) continue;
+      const trData = (await trRes.json()) as { url?: string };
+      if (trData.url) {
+        return {
+          streamUrl: trData.url,
+          durationSeconds: durSec,
+          source: 'soundcloud',
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function resolveKugouStream(song: Song, query: string): Promise<DirectAudioStream | null> {
+  try {
+    const isDjTrack = song.title.toLowerCase().startsWith('dj ');
+    const wantsSpecial = /(remix|live|acoustic|inst|demo|ver\.|version)/i.test(song.title);
+    const searchRes = await withTimeout(
+      fetch(
+        `https://mobileservice.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(query)}&page=1&pagesize=5`
+      ),
+      1100,
+      null as Response | null
+    );
+    if (!searchRes || !searchRes.ok) return null;
+    const json = (await searchRes.json()) as {
+      data?: {
+        info?: Array<{
+          songname?: string;
+          singername?: string;
           duration?: number;
-          full_duration?: number;
-          user?: { username?: string };
-          media?: { transcodings?: Array<{ url?: string; format?: { protocol?: string } }> };
+          hash?: string;
+          privilege?: number;
         }>;
       };
+    };
 
-      for (const tr of json.collection || []) {
-        if (!tr.streamable || tr.policy !== 'ALLOW' || !tr.title) continue;
-        const durSec = Math.round((tr.duration || 0) / 1000);
-        const fullSec = Math.round((tr.full_duration || 0) / 1000);
-        if (durSec < 55 || (fullSec > 0 && Math.abs(durSec - fullSec) > 5)) continue;
-        if (isConcertOrNonStudio(tr.title, tr.user?.username || '', song.title)) continue;
-        const tScore = scoreTrackMatch(tr.title, song.title);
-        const aScore = Math.max(
-          scoreArtistMatch(tr.title, song.artistName),
-          scoreArtistMatch(tr.user?.username || '', song.artistName)
-        );
-        if (tScore < 7 || aScore === 0 || !matchesTrackBoundary(tr.title, song.title)) continue;
-        if (song.duration > 30 && Math.abs(durSec - song.duration) > 12) continue;
+    for (const item of json.data?.info || []) {
+      if (!item.hash || !item.songname || !item.singername || item.privilege === 10) continue;
+      if (
+        !wantsSpecial &&
+        !isDjTrack &&
+        (/\b(dj|kwinst|inst|edit|ver|version)\b/i.test(item.songname) ||
+          isConcertOrNonStudio(item.songname, item.singername, song.title))
+      ) {
+        continue;
+      }
+      const tScore = scoreTrackMatch(item.songname, song.title);
+      const aScore = scoreArtistMatch(item.singername, song.artistName);
+      if (tScore < 7 || aScore === 0 || !matchesTrackBoundary(item.songname, song.title)) continue;
+      if (song.duration > 30 && item.duration && Math.abs(item.duration - song.duration) > 5) continue;
 
-        const tc =
-          tr.media?.transcodings?.find((x) => x.format?.protocol === 'progressive' && x.url) ||
-          (allowHls ? tr.media?.transcodings?.find((x) => x.format?.protocol === 'hls' && x.url) : undefined);
-        if (!tc?.url) continue;
-
-        const trRes = await withTimeout(fetch(`${tc.url}?client_id=${cid}`), 3500, null as Response | null);
-        if (!trRes || !trRes.ok) continue;
-        const trData = (await trRes.json()) as { url?: string };
-        if (trData.url) {
-          return {
-            streamUrl: trData.url,
-            durationSeconds: durSec,
-            source: 'soundcloud',
-          };
+      const playRes = await withTimeout(
+        fetch(`https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=${encodeURIComponent(item.hash)}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' },
+        }),
+        1000,
+        null as Response | null
+      );
+      if (!playRes || !playRes.ok) continue;
+      const playData = (await playRes.json()) as {
+        error?: string;
+        url?: string;
+        timeLength?: number;
+      };
+      if (playData.url && !playData.error && (playData.timeLength || 0) >= 55) {
+        if (song.duration > 30 && playData.timeLength && Math.abs(playData.timeLength - song.duration) > 5) {
+          continue;
         }
+        return {
+          streamUrl: playData.url,
+          durationSeconds: playData.timeLength || item.duration || song.duration,
+          source: 'kugou',
+        };
       }
     }
   } catch {
@@ -849,90 +886,20 @@ export async function resolveDirectAudioStream(song: Song): Promise<DirectAudioS
       const stageArtist =
         aliases.find((a) => a !== primaryArtist && a.length >= 2 && a.length < primaryArtist.length) ||
         primaryArtist;
-      const isDjTrack = song.title.toLowerCase().startsWith('dj ');
-      const wantsSpecial = /(remix|live|acoustic|inst|demo|ver\.|version)/i.test(song.title);
+      const kw = `${stageArtist} ${variants[0] || song.title}`.trim();
 
-      const queries = Array.from(
-        new Set([
-          ...variants.map((v) => `${stageArtist} ${v}`),
-          ...variants.map((v) => `${primaryArtist} ${v}`),
-        ].filter(Boolean))
+      const [kugou, sc] = await withTimeout(
+        Promise.all([resolveKugouStream(song, kw), resolveSoundCloudStream(song, kw)]),
+        1200,
+        [null, null] as [DirectAudioStream | null, DirectAudioStream | null]
       );
-
-      for (const kw of queries.slice(0, 2)) {
-        const searchRes = await withTimeout(
-          fetch(
-            `https://mobileservice.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(kw)}&page=1&pagesize=6`
-          ),
-          3500,
-          null as Response | null
-        );
-        if (!searchRes || !searchRes.ok) continue;
-        const json = (await searchRes.json()) as {
-          data?: {
-            info?: Array<{
-              songname?: string;
-              singername?: string;
-              duration?: number;
-              hash?: string;
-              privilege?: number;
-            }>;
-          };
-        };
-
-        for (const item of json.data?.info || []) {
-          if (!item.hash || !item.songname || !item.singername || item.privilege === 10) continue;
-          if (
-            !wantsSpecial &&
-            !isDjTrack &&
-            (/\b(dj|kwinst|inst|edit|ver|version)\b/i.test(item.songname) ||
-              isConcertOrNonStudio(item.songname, item.singername, song.title))
-          ) {
-            continue;
-          }
-          const tScore = scoreTrackMatch(item.songname, song.title);
-          const aScore = scoreArtistMatch(item.singername, song.artistName);
-          if (tScore < 7 || aScore === 0 || !matchesTrackBoundary(item.songname, song.title)) continue;
-          if (song.duration > 30 && item.duration && Math.abs(item.duration - song.duration) > 5) continue;
-
-          const playRes = await withTimeout(
-            fetch(`https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=${encodeURIComponent(item.hash)}`, {
-              headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' },
-            }),
-            3000,
-            null as Response | null
-          );
-          if (!playRes || !playRes.ok) continue;
-          const playData = (await playRes.json()) as {
-            error?: string;
-            url?: string;
-            timeLength?: number;
-          };
-          if (playData.url && !playData.error && (playData.timeLength || 0) >= 55) {
-            if (song.duration > 30 && playData.timeLength && Math.abs(playData.timeLength - song.duration) > 5) {
-              continue;
-            }
-            const result: DirectAudioStream = {
-              streamUrl: playData.url,
-              durationSeconds: playData.timeLength || item.duration || song.duration,
-              source: 'kugou',
-            };
-            memoryDirectAudioCache.set(song.id, {
-              data: result,
-              expiresAt: Date.now() + 20 * 60 * 1000,
-            });
-            return result;
-          }
-        }
-      }
-
-      const sc = await resolveSoundCloudStream(song, queries);
-      if (sc) {
+      const winner = kugou || sc;
+      if (winner) {
         memoryDirectAudioCache.set(song.id, {
-          data: sc,
+          data: winner,
           expiresAt: Date.now() + 20 * 60 * 1000,
         });
-        return sc;
+        return winner;
       }
 
       memoryDirectAudioCache.set(song.id, {
@@ -956,31 +923,6 @@ interface RankedVideo extends YouTubeCandidate {
   isStudioMaster: boolean;
 }
 
-async function isYouTubeEmbeddable(videoId: string): Promise<boolean> {
-  try {
-    const [oe, emb] = await Promise.all([
-      withTimeout(
-        fetch(
-          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`
-        ),
-        2500,
-        null as Response | null
-      ),
-      withTimeout(fetch(`https://www.youtube.com/embed/${videoId}`), 2500, null as Response | null),
-    ]);
-    if (!oe || !oe.ok) return false;
-    if (!emb || !emb.ok) return true;
-    const html = await emb.text();
-    return (
-      !html.includes('Video unavailable') &&
-      !html.includes('"status":"UNPLAYABLE"') &&
-      !html.includes('"playableInEmbed":false')
-    );
-  } catch {
-    return false;
-  }
-}
-
 export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandidate[]> {
   const cached = memoryYtCache.get(song.id);
   if (cached && cached.length > 0) return cached;
@@ -1002,7 +944,7 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
 
       const parseSearchPage = async (queryText: string): Promise<RankedVideo[]> => {
         try {
-          const data = await youtubeInnertubeSearch(queryText);
+          const data = await youtubeInnertubeSearch(queryText, undefined, 1600);
           if (!data) return [];
           const sections =
             data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
@@ -1074,21 +1016,21 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
                 lower.includes('[mv]') ||
                 lower.includes('(mv)');
 
-              if (isTopic) score += 26;
+              if (isTopic) score += 30;
               if (isOfficialArtistChannel && !isTopic) score += 16;
               if (isOfficialLabel && !isOfficialArtistChannel) score += 12;
-              if (isOfficialAudio) score += 16;
+              if (isOfficialAudio) score += 20;
               if (isLyricVideo) score += 12;
-              if (isMusicVideo) score -= 18;
+              if (isMusicVideo) score -= 24;
               if (/\b(ao\s*vivo|dvd)\b/i.test(lower)) score -= 24;
 
               if (song.duration > 30 && vLen > 30) {
                 const diff = Math.abs(vLen - song.duration);
-                if (diff <= 1.5) score += 16;
-                else if (diff <= 3) score += 11;
+                if (diff <= 1.5) score += 18;
+                else if (diff <= 3) score += 12;
                 else if (diff <= 6) score += 5;
                 else if (diff <= 12) score -= 4;
-                else score -= 16;
+                else score -= 18;
               }
 
               list.push({
@@ -1116,52 +1058,34 @@ export async function resolveYouTubeCandidates(song: Song): Promise<YouTubeCandi
         }
       };
 
-      merge(
-        await parseSearchPage(
-          `${stageArtist} ${featClean} ${cleanTitle} ${primarySuffix}`.replace(/\s+/g, ' ').trim()
-        )
-      );
+      const primaryQuery = `${stageArtist} ${featClean} ${cleanTitle} ${primarySuffix}`.replace(/\s+/g, ' ').trim();
+      const topicQuery = `${stageArtist} ${cleanTitle} topic`.trim();
+      const [r1, r2] = await Promise.all([
+        parseSearchPage(primaryQuery),
+        !isDjTrack ? parseSearchPage(topicQuery) : Promise.resolve([]),
+      ]);
+      merge(r1);
+      merge(r2);
 
-      const bestSoFar = Array.from(rawMap.values()).sort((a, b) => b.score - a.score)[0];
-      const needsTopicPass =
-        !isDjTrack &&
-        (!bestSoFar ||
-          !bestSoFar.isStudioMaster ||
-          (song.duration > 30 && bestSoFar.durationSeconds > 30 && Math.abs(bestSoFar.durationSeconds - song.duration) > 4));
-
-      if (needsTopicPass) {
-        const extraPasses: Promise<RankedVideo[]>[] = [parseSearchPage(`${stageArtist} ${cleanTitle} topic`.trim())];
+      if (rawMap.size === 0) {
+        const extraPasses: Promise<RankedVideo[]>[] = [];
         if (variants[1]) extraPasses.push(parseSearchPage(`${stageArtist} ${variants[1]}`.trim()));
         if (variants[2]) extraPasses.push(parseSearchPage(`${stageArtist} ${variants[2]}`.trim()));
         if (primaryArtist !== stageArtist) extraPasses.push(parseSearchPage(`${primaryArtist} ${cleanTitle}`.trim()));
+        extraPasses.push(parseSearchPage(`${stageArtist} ${variants[variants.length - 1] || cleanTitle}`.trim()));
         const results = await Promise.all(extraPasses);
         for (const r of results) merge(r);
       }
 
-      if (rawMap.size === 0) {
-        merge(await parseSearchPage(`${stageArtist} ${variants[variants.length - 1] || cleanTitle}`.trim()));
-      }
-
-      const sorted = Array.from(rawMap.values()).sort((a, b) => b.score - a.score).slice(0, 4);
-      const embedChecks = await Promise.all(sorted.map((cand) => isYouTubeEmbeddable(cand.videoId)));
-      const verified: YouTubeCandidate[] = [];
-      sorted.forEach((cand, idx) => {
-        if (embedChecks[idx]) {
-          verified.push({
-            videoId: cand.videoId,
-            title: cand.title,
-            channel: cand.channel,
-            durationSeconds: cand.durationSeconds,
-          });
-        }
-      });
-
-      const finalResult = (verified.length > 0 ? verified : sorted).slice(0, 3).map((c) => ({
-        videoId: c.videoId,
-        title: c.title,
-        channel: c.channel,
-        durationSeconds: c.durationSeconds,
-      }));
+      const finalResult = Array.from(rawMap.values())
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map((c) => ({
+          videoId: c.videoId,
+          title: c.title,
+          channel: c.channel,
+          durationSeconds: c.durationSeconds,
+        }));
 
       if (finalResult.length > 0) {
         memoryYtCache.set(song.id, finalResult);
@@ -1191,17 +1115,27 @@ const CLIENT_LANG_MAP: Record<string, string> = {
 
 function parseLrc(lrcText: string): LyricLine[] {
   const lines: LyricLine[] = [];
-  const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/;
-  for (const rawLine of lrcText.split('\n')) {
-    const m = rawLine.match(regex);
-    if (!m) continue;
-    const min = Number(m[1]);
-    const sec = Number(m[2]);
-    const msStr = (m[3] || '0').padEnd(3, '0').slice(0, 3);
-    const time = Math.round((min * 60 + sec + Number(msStr) / 1000) * 100) / 100;
-    const text = m[4].trim();
-    if (text) lines.push({ time, text });
+  let offsetSec = 0;
+  const offsetMatch = lrcText.match(/\[offset:\s*(-?\d+)\s*\]/i);
+  if (offsetMatch) {
+    offsetSec = Number(offsetMatch[1]) / 1000;
   }
+  const tagRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  for (const rawLine of lrcText.split(/\r?\n/)) {
+    const matches = Array.from(rawLine.matchAll(tagRegex));
+    if (matches.length === 0) continue;
+    const text = rawLine.replace(tagRegex, '').replace(/\[[a-z]{2,8}:[^\]]*\]/gi, '').trim();
+    if (!text) continue;
+    for (const m of matches) {
+      const min = Number(m[1]);
+      const sec = Number(m[2]);
+      const msStr = (m[3] || '0').padEnd(3, '0').slice(0, 3);
+      const rawTime = min * 60 + sec + Number(msStr) / 1000 - offsetSec;
+      const time = Math.max(0, Math.round(rawTime * 100) / 100);
+      lines.push({ time, text });
+    }
+  }
+  lines.sort((a, b) => a.time - b.time);
   return lines;
 }
 
@@ -1221,28 +1155,48 @@ async function clientRescueEasyAndTranslation(lines: LyricLine[], category: stri
   if (missingIndices.length === 0) return lines;
   const cloned = lines.map((l) => ({ ...l }));
 
-  await Promise.all(
-    missingIndices.slice(0, 50).map(async (idx) => {
-      const txt = cloned[idx].text.trim();
-      try {
-        const res = await fetch(
-          `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=id&dt=t&dt=rm&q=${encodeURIComponent(txt)}`
-        );
-        if (!res.ok) return;
-        const data = (await res.json()) as [Array<[string?, string?, unknown?, string?]>];
-        const segs = data[0] || [];
-        if (!cloned[idx].translation) {
-          const tr = segs.map((s) => s?.[0] || '').join('').trim();
-          if (tr) cloned[idx].translation = tr;
+  const batches: number[][] = [];
+  const capped = missingIndices.slice(0, 60);
+  for (let i = 0; i < capped.length; i += 15) {
+    batches.push(capped.slice(i, i + 15));
+  }
+
+  await withTimeout(
+    Promise.all(
+      batches.map(async (batch) => {
+        try {
+          const joined = batch.map((idx) => cloned[idx].text.replace(/\n+/g, ' ').trim()).join('\n');
+          const res = await withTimeout(
+            fetch(
+              `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=id&dt=t&dt=rm&q=${encodeURIComponent(joined)}`
+            ),
+            1600,
+            null as Response | null
+          );
+          if (!res || !res.ok) return;
+          const ct = res.headers.get('content-type') || '';
+          if (!ct.includes('json') && !ct.includes('javascript')) return;
+          const data = (await res.json()) as [Array<[string?, string?, unknown?, string?]>];
+          const segs = data[0] || [];
+          const fullTr = segs.map((s) => s?.[0] || '').join('');
+          const trLines = fullTr.split('\n');
+          const fullRm = segs.map((s) => (typeof s?.[3] === 'string' ? s[3] : '')).join('');
+          const rmLines = fullRm.split('\n');
+          batch.forEach((idx, pos) => {
+            const tr = (trLines[pos] || '').trim();
+            if (!cloned[idx].translation && tr) cloned[idx].translation = tr;
+            const rm = (rmLines[pos] || '').trim();
+            if (needsEasyCat && !cloned[idx].easy && /[^\x00-\x7F]/.test(cloned[idx].text) && rm) {
+              cloned[idx].easy = rm;
+            }
+          });
+        } catch {
+          // ignore
         }
-        if (needsEasyCat && !cloned[idx].easy && /[^\x00-\x7F]/.test(txt)) {
-          const rm = segs.map((s) => (typeof s?.[3] === 'string' ? s[3] : '')).filter(Boolean).join(' ').trim();
-          if (rm) cloned[idx].easy = rm;
-        }
-      } catch {
-        // ignore
-      }
-    })
+      })
+    ),
+    2000,
+    undefined
   );
   return cloned;
 }
@@ -1257,23 +1211,95 @@ export async function resolveSyncedLyrics(song: Song, actualDuration: number): P
 
   const promise = (async () => {
     try {
-      const cleanTitle = titleVariants(song.title)[0] || song.title;
-      const res = await fetch(
-        `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(song.artistName.split('/')[0].trim())}`
-      );
-      if (res.ok) {
-        const items = (await res.json()) as Array<{ syncedLyrics?: string; duration?: number }>;
-        const matched =
-          items.find((i) => i.syncedLyrics && i.duration && Math.abs(i.duration - targetDur) <= 6) ||
-          items.find((i) => i.syncedLyrics);
-        if (matched?.syncedLyrics) {
-          const parsed = parseLrc(matched.syncedLyrics);
-          if (parsed.length > 0) {
-            const finalLines = await clientRescueEasyAndTranslation(parsed, song.category);
-            memoryLyricsCache.set(cacheKey, finalLines);
-            saveStorageCache(LYRICS_CACHE_KEY, memoryLyricsCache);
-            return finalLines;
+      const variants = titleVariants(song.title);
+      const cleanTitle = variants[0] || song.title;
+      const primaryArtist = song.artistName.split('/')[0].trim();
+      const aliases = artistAliases(song.artistName);
+      const searchArtist =
+        aliases.find((a) => a !== primaryArtist && a.length >= 2 && a.length < primaryArtist.length) ||
+        primaryArtist;
+
+      const [getRes, searchRes] = await Promise.all([
+        withTimeout(
+          fetch(
+            `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(searchArtist)}&duration=${targetDur}`
+          ),
+          2500,
+          null as Response | null
+        ),
+        withTimeout(
+          fetch(
+            `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(searchArtist)}`
+          ),
+          2500,
+          null as Response | null
+        ),
+      ]);
+
+      const candidates: Array<{
+        trackName?: string;
+        artistName?: string;
+        albumName?: string;
+        syncedLyrics?: string;
+        duration?: number;
+      }> = [];
+
+      if (getRes && getRes.ok) {
+        const one = await getRes.json();
+        if (one?.syncedLyrics) candidates.push(one);
+      }
+      if (searchRes && searchRes.ok) {
+        const arr = await searchRes.json();
+        if (Array.isArray(arr)) candidates.push(...arr);
+      }
+
+      if (candidates.length === 0 && variants[1]) {
+        const altRes = await withTimeout(
+          fetch(
+            `https://lrclib.net/api/search?track_name=${encodeURIComponent(variants[1])}&artist_name=${encodeURIComponent(searchArtist)}`
+          ),
+          2000,
+          null as Response | null
+        );
+        if (altRes && altRes.ok) {
+          const arr = await altRes.json();
+          if (Array.isArray(arr)) candidates.push(...arr);
+        }
+      }
+
+      const valid = candidates
+        .filter((item) => {
+          if (!item.syncedLyrics) return false;
+          const tName = item.trackName || '';
+          const aName = item.artistName || '';
+          const alName = item.albumName || '';
+          if (isBannedTitleOrAlbum(tName, alName, song.title)) return false;
+          if (tName && scoreTrackMatch(tName, song.title) < 5) return false;
+          if (aName && scoreArtistMatch(aName, song.artistName) === 0) return false;
+          if (item.duration && Math.abs(item.duration - targetDur) > 8) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const da = a.duration ? Math.abs(a.duration - targetDur) : 99;
+          const db = b.duration ? Math.abs(b.duration - targetDur) : 99;
+          return da - db;
+        });
+
+      const matched = valid[0];
+      if (matched?.syncedLyrics) {
+        let parsed = parseLrc(matched.syncedLyrics);
+        if (parsed.length > 0) {
+          if (matched.duration && Math.abs(matched.duration - targetDur) >= 1.5) {
+            const ratio = targetDur / matched.duration;
+            parsed = parsed.map((line) => ({
+              ...line,
+              time: Math.round(line.time * ratio * 100) / 100,
+            }));
           }
+          const finalLines = await clientRescueEasyAndTranslation(parsed, song.category);
+          memoryLyricsCache.set(cacheKey, finalLines);
+          saveStorageCache(LYRICS_CACHE_KEY, memoryLyricsCache);
+          return finalLines;
         }
       }
 
